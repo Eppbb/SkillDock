@@ -1,0 +1,19 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="SkillDock" Manufacturer="Eppbb" Version="$(var.Version)"
+           Scope="perMachine" UpgradeCode="F25CD73A-9561-4151-98EC-04B6367A829C">
+    <MajorUpgrade DowngradeErrorMessage="A newer SkillDock version is installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="SkillDock">
+        <Component Id="App" Guid="49D73FB6-CAC0-4642-9A2C-5B93365E00D4" Bitness="always64">
+          <File Id="Exe" Source="target\release\skilldock.exe" KeyPath="yes">
+            <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="SkillDock"
+                      WorkingDirectory="INSTALLFOLDER" Advertise="yes" />
+          </File>
+        </Component>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <Feature Id="Main" Title="SkillDock" Level="1"><ComponentRef Id="App" /></Feature>
+  </Package>
+</Wix>

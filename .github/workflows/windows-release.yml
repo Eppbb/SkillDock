@@ -1,0 +1,63 @@
+name: Publish Windows MSI
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-windows
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+      - run: cargo +stable fmt --all -- --check
+      - run: cargo +stable clippy --locked --all-targets -- -D warnings
+      - run: cargo +stable test --locked
+      - run: cargo +stable build --release --locked
+      - run: dotnet tool install --global wix --version 4.0.6
+      - name: Build MSI and checksum
+        env:
+          WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
+          WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
+        shell: pwsh
+        run: |
+          $metadata = cargo metadata --no-deps --format-version 1 | ConvertFrom-Json
+          $version = ($metadata.packages | Where-Object name -eq 'skilldock-gui').version
+          ./packaging/windows.ps1 -Version $version
+          $installer = Get-Item "target/dist/SkillDock-$version-windows-x64.msi"
+          $hash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($installer.Name)" | Set-Content -Encoding ascii target/dist/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-msi
+          path: target/dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-msi
+      - name: Publish Windows release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS
+          installers=(SkillDock-*-windows-x64.msi)
+          test "${#installers[@]}" -eq 1
+          version=${installers[0]#SkillDock-}
+          version=${version%-windows-x64.msi}
+          gh release create "windows-v$version" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "SkillDock $version for Windows x64" \
+            --notes "Windows x64 MSI and SHA-256 checksum." "${installers[0]}" SHA256SUMS

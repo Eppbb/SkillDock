@@ -1,0 +1,25 @@
+[package]
+name = "skilldock-gui"
+version = "0.1.0"
+edition = "2024"
+[[bin]]
+name = "skilldock"
+path = "src/main.rs"
+
+[dependencies]
+skilldock-core = {path = "../skilldock-core"}
+eframe = { version = "0.32.3", default-features = false, features = ["glow","default_fonts","x11","wayland"] }
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber = "0.3"
+directories.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3", features = ["sync-secret-service","crypto-rust","vendored"] }
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }

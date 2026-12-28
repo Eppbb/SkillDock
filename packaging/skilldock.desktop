@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=SkillDock
+Comment=Inspect and manage agent skills from GitHub
+Exec=skilldock
+Icon=skilldock
+Terminal=false
+Categories=Development;

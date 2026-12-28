@@ -1,0 +1,28 @@
+name: skilldock
+arch: amd64
+platform: linux
+version: "${VERSION}"
+section: devel
+priority: optional
+maintainer: "Eppbb <Eppbb@users.noreply.github.com>"
+description: Desktop manager for AI agent skills from GitHub
+homepage: https://github.com/Eppbb/SkillDock
+license: "NOASSERTION"
+contents:
+  - src: target/release/skilldock
+    dst: /usr/bin/skilldock
+    file_info:
+      mode: 0755
+  - src: packaging/skilldock.desktop
+    dst: /usr/share/applications/skilldock.desktop
+    file_info:
+      mode: 0644
+  - src: packaging/skilldock.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/skilldock.svg
+    file_info:
+      mode: 0644
+overrides:
+  deb:
+    depends: [libc6, libgcc-s1, libgl1, libxkbcommon0, libx11-6, ca-certificates]
+  rpm:
+    depends: [glibc, libgcc, libglvnd-glx, libxkbcommon, libX11, ca-certificates]
