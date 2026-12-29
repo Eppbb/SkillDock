@@ -10,10 +10,10 @@ Choose an available package from [GitHub Releases](https://github.com/Eppbb/Skil
 
 | Platform | Verification and installation |
 | --- | --- |
-| Windows x64 | Run `Get-FileHash .\SkillDock-0.1.0-windows-x64.msi -Algorithm SHA256` in PowerShell. Open the MSI, then launch SkillDock from Start. |
+| Windows x64 | Run `Get-FileHash .\SkillDock-0.2.0-windows-x64.msi -Algorithm SHA256` in PowerShell. Open the MSI, then launch SkillDock from Start. |
 | macOS | Run `shasum -a 256 SkillDock-*.dmg`. Open the x86_64 image for Intel or aarch64 image for Apple Silicon. Drag SkillDock into Applications. |
-| Debian or Ubuntu x64 | Run `sha256sum SkillDock-*.deb` and `sudo apt install ./SkillDock-0.1.0-linux-x86_64.deb`. |
-| Fedora x64 | Run `sha256sum SkillDock-*.rpm` and `sudo dnf install ./SkillDock-0.1.0-linux-x86_64.rpm`. |
+| Debian or Ubuntu x64 | Run `sha256sum SkillDock-*.deb` and `sudo apt install ./SkillDock-0.2.0-linux-x86_64.deb`. |
+| Fedora x64 | Run `sha256sum SkillDock-*.rpm` and `sudo dnf install ./SkillDock-0.2.0-linux-x86_64.rpm`. |
 | Other Linux x64 desktops | Run `sha256sum SkillDock-*.AppImage`, then `chmod +x SkillDock-*.AppImage`. Launch the AppImage. Use `--appimage-extract-and-run` if FUSE is unavailable. |
 
 Substitute your downloaded version. SkillDock runs independently of Git, Python and Node. Linux needs X11 or Wayland, OpenGL drivers, compatible system libraries and CA certificates. Linux keyring access requires an unlocked Secret Service over D-Bus. Individual skills may have their own runtime requirements.
@@ -86,9 +86,9 @@ The executable is target/release/skilldock or skilldock.exe. Tests use local HTT
 
 CI runs formatting, Clippy, tests and builds on all three platforms. A pushed vX.Y.Z tag matching the GUI version publishes six installers and SHA256SUMS after successful jobs. The manual Windows workflow publishes a separate MSI release. Restrict release tags to trusted maintainers.
 
-- On Linux x64 run `packaging/linux.sh 0.1.0` after the release build. Bash, curl, tar and sha256sum are required. The script checks nFPM, appimagetool and runtime digests. Review changed upstream continuous releases before refreshing checksums. Run `sha256sum SkillDock-* > SHA256SUMS` in target/dist.
-- On Windows install the .NET SDK and WiX with `dotnet tool install --global wix --version 4.0.6`. Run `./packaging/windows.ps1 -Version 0.1.0` in PowerShell.
-- On macOS run `rustup target add aarch64-apple-darwin x86_64-apple-darwin` and `cargo build --release --locked --target aarch64-apple-darwin --target x86_64-apple-darwin`. Run `packaging/macos.sh 0.1.0 aarch64` and `packaging/macos.sh 0.1.0 x86_64`.
+- On Linux x64 run `packaging/linux.sh 0.2.0` after the release build. Bash, curl, tar and sha256sum are required. The script checks nFPM, appimagetool and runtime digests. Review changed upstream continuous releases before refreshing checksums. Run `sha256sum SkillDock-* > SHA256SUMS` in target/dist.
+- On Windows install the .NET SDK and WiX with `dotnet tool install --global wix --version 4.0.6`. Run `./packaging/windows.ps1 -Version 0.2.0` in PowerShell.
+- On macOS run `rustup target add aarch64-apple-darwin x86_64-apple-darwin` and `cargo build --release --locked --target aarch64-apple-darwin --target x86_64-apple-darwin`. Run `packaging/macos.sh 0.2.0 aarch64` and `packaging/macos.sh 0.2.0 x86_64`.
 
 Packages appear in target/dist. Set WINDOWS_PFX_BASE64 and WINDOWS_PFX_PASSWORD for Authenticode. Use APPLE_P12_BASE64 and APPLE_P12_PASSWORD for Developer ID Application. Add APPLE_ID, APPLE_APP_PASSWORD and APPLE_TEAM_ID for notarization and stapling. Store these values in GitHub Actions secrets.
 

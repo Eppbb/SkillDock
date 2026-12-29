@@ -3152,7 +3152,7 @@ dependencies = [
 
 [[package]]
 name = "skilldock-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "directories",
  "flate2",
@@ -3174,7 +3174,7 @@ dependencies = [
 
 [[package]]
 name = "skilldock-gui"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "directories",
  "eframe",
