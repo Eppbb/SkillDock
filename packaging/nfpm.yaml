@@ -7,7 +7,7 @@ priority: optional
 maintainer: "Eppbb <Eppbb@users.noreply.github.com>"
 description: Desktop manager for AI agent skills from GitHub
 homepage: https://github.com/Eppbb/SkillDock
-license: "NOASSERTION"
+license: "MIT"
 contents:
   - src: target/release/skilldock
     dst: /usr/bin/skilldock

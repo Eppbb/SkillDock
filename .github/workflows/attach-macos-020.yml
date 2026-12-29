@@ -1,0 +1,39 @@
+name: Attach SkillDock 0.2.0 macOS installers
+on:
+  workflow_run:
+    workflows: [SkillDock]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+concurrency: attach-macos-020
+jobs:
+  attach:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.id == fromJSON('52509455699') && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE: v0.2.0
+      BUILD_RUN: '52509455699'
+    steps:
+      - name: Verify and attach macOS installers
+        run: |
+          set -euo pipefail
+          mkdir -p published macos
+          gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" -n skilldock-macOS -D "$PWD/macos"
+          gh release download "$RELEASE" --repo "$GITHUB_REPOSITORY" -D "$PWD/published"
+          (cd published && sha256sum --strict -c SHA256SUMS)
+          for arch in aarch64 x86_64; do
+            dmg="SkillDock-0.2.0-macos-$arch.dmg"
+            test -s "macos/$dmg"
+            if [[ -e "published/$dmg" ]]; then
+              cmp "macos/$dmg" "published/$dmg"
+            else
+              gh release upload "$RELEASE" --repo "$GITHUB_REPOSITORY" "macos/$dmg"
+              cp "macos/$dmg" "published/$dmg"
+            fi
+          done
+          (cd published && sha256sum SkillDock-* > SHA256SUMS && sha256sum --strict -c SHA256SUMS)
+          gh release upload "$RELEASE" --repo "$GITHUB_REPOSITORY" --clobber published/SHA256SUMS
