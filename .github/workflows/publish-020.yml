@@ -1,0 +1,30 @@
+name: Publish SkillDock 0.2.0
+on: workflow_dispatch
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir packages
+          gh run download 52509455699 -n skilldock-Linux -n skilldock-Windows --dir packages
+          sed -n '/^## Release notes/,$p' docs/next-release.md | tail -n +3 > release-notes.txt
+          cd packages
+          mv skilldock-*/* .
+          test "$(find . -maxdepth 1 -name 'SkillDock-*' -type f | wc -l)" -eq 4
+          sha256sum SkillDock-* > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          if gh release view v0.2.0 >/dev/null 2>&1; then
+            gh release upload v0.2.0 SkillDock-* SHA256SUMS
+            gh release edit v0.2.0 --draft=false --notes-file ../release-notes.txt
+          else
+            gh release create v0.2.0 --target cf227ad5bccd5cd09fc127caf1ecabaa8e40fb08 --title 'SkillDock 0.2.0' --notes-file ../release-notes.txt SkillDock-* SHA256SUMS
+          fi
