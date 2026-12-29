@@ -7,11 +7,11 @@ async fn main() -> Result<()> {
         .unwrap_or_else(|| "anthropics/skills".into());
     let job = Job::default();
     let repo = download(&Source::parse(&input, "", "")?, None, &job).await?;
-    println!("{} · {} SKILL.md", repo.sha(), repo.folders().len());
+    println!("{}  {} SKILL.md", repo.sha(), repo.folders().len());
     for f in repo.folders() {
         let p = repo.inspect(f, &job)?;
         println!(
-            "{} · {} files · {} findings",
+            "{}  {} files  {} findings",
             p.metadata().name,
             p.files().len(),
             p.findings().len()

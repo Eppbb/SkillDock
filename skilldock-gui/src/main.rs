@@ -11,14 +11,17 @@ fn main() -> eframe::Result {
         ..Default::default()
     };
     eframe::run_native(
-        "SkillDock",
+        locale::EN.skilldock,
         options,
         Box::new(|cc| Ok(Box::new(App::new(&cc.egui_ctx)))),
     )
 }
+mod locale;
+mod theme;
+use theme::*;
 mod views;
 mod worker;
-use egui::{Color32, Frame, Key, RichText, ScrollArea, Stroke, TextEdit, Ui, Vec2};
+use egui::{Frame, Key, RichText, ScrollArea, TextEdit, Ui};
 use skilldock_core::*;
 use std::{
     path::PathBuf,
@@ -39,22 +42,22 @@ enum Page {
 #[derive(Clone, Copy)]
 struct Lang(bool);
 impl Lang {
-    fn t(self, it: &'static str, en: &'static str) -> &'static str {
-        if self.0 { en } else { it }
+    fn text(self) -> &'static locale::Text {
+        if self.0 { &locale::EN } else { &locale::IT }
     }
     fn page(self, p: Page) -> &'static str {
         match p {
-            Page::Library => self.t("Installate", "Installed"),
-            Page::Add => self.t("Aggiungi da GitHub", "Add from GitHub"),
-            Page::Updates => self.t("Aggiornamenti", "Updates"),
-            Page::Settings => self.t("Impostazioni", "Settings"),
+            Page::Library => self.text().installed,
+            Page::Add => self.text().add_from_github,
+            Page::Updates => self.text().updates,
+            Page::Settings => self.text().settings,
         }
     }
     fn agent(self, a: Agent) -> &'static str {
         match a {
-            Agent::Codex => "Codex",
-            Agent::Claude => "Claude Code",
-            Agent::Custom => self.t("Personalizzata", "Custom"),
+            Agent::Codex => self.text().codex,
+            Agent::Claude => self.text().claude_code,
+            Agent::Custom => self.text().custom,
         }
     }
 }
@@ -72,6 +75,7 @@ struct Input {
     tags: Vec<String>,
 }
 struct App {
+    selected: usize,
     worker: Worker,
     job: Option<Job>,
     progress: Arc<[AtomicUsize; 2]>,
@@ -104,9 +108,11 @@ enum Operation {
 }
 impl App {
     fn new(ctx: &egui::Context) -> Self {
+        fonts(ctx);
         let job = Job::default();
         let worker = Worker::start(ctx.clone(), job.clone());
         Self {
+            selected: 0,
             worker,
             job: Some(job),
             progress: Arc::default(),
@@ -149,12 +155,30 @@ impl App {
         if self.worker.tx.send((job.clone(), Box::new(work))).is_ok() {
             self.job = Some(job)
         } else {
-            self.fail("Worker offline")
+            self.fail(self.lang().text().worker_offline)
         }
     }
     fn fail(&mut self, e: impl ToString) {
         self.msg = e.to_string();
         self.error = true
+    }
+    fn report_error(&mut self, error: Error) {
+        let t = self.lang().text();
+        let help = match &error {
+            Error::Invalid(message) if message == locale::EN.key_help => {
+                return self.fail(t.key_help);
+            }
+            Error::Invalid(message) if message == locale::EN.home_help => {
+                return self.fail(t.home_help);
+            }
+            Error::Github(_) => t.network_help,
+            Error::Conflict(_) => t.conflict_help,
+            Error::Io(_) => t.io_help,
+            Error::Json(_) => t.json_help,
+            Error::Yaml(_) => t.yaml_help,
+            _ => t.check_the_details_and_retry,
+        };
+        self.fail(format!("{error}  {help}"));
     }
     fn poll(&mut self) {
         if let Ok(reply) = self.worker.rx.try_recv() {
@@ -183,7 +207,7 @@ impl App {
                 }
                 Ok(Output::Review(r)) => {
                     self.tab = if r.update.is_some() { 2 } else { 0 };
-                    self.file = "SKILL.md".into();
+                    self.file = locale::SKILL_FILE.into();
                     self.jump_line = None;
                     self.review = Some(r);
                 }
@@ -192,24 +216,19 @@ impl App {
                     self.repo = None;
                     self.recipe = None;
                     self.page = Page::Library;
-                    self.msg = self
-                        .lang()
-                        .t("Libreria aggiornata", "Library refreshed")
-                        .into();
+                    self.msg = self.lang().text().library_refreshed.into();
                 }
                 Ok(Output::Imported(m)) => {
                     self.recipes = m.records;
                     self.msg = self
                         .lang()
-                        .t(
-                            "Configurazione letta. Rivedi le singole skill.",
-                            "Configuration loaded. Review individual skills.",
-                        )
+                        .text()
+                        .configuration_loaded_review_individual_skills
                         .into();
                 }
                 Ok(Output::Done(text)) => self.msg = text,
-                Err(Error::Cancelled) => self.fail(self.lang().t("Annullato", "Cancelled")),
-                Err(e) => self.fail(e),
+                Err(Error::Cancelled) => self.msg = self.lang().text().cancelled.into(),
+                Err(e) => self.report_error(e),
             }
         }
     }
@@ -224,7 +243,7 @@ impl App {
                 self.run(move |s, _| {
                     token(None)?;
                     s.settings(&settings)?;
-                    Ok(Output::Done(l.t("Token eliminato", "Token deleted").into()))
+                    Ok(Output::Done(l.text().token_deleted.into()))
                 })
             }
             _ => self.run(move |s, j| {
@@ -247,7 +266,9 @@ impl App {
                             }
                         }
                     }
-                    Operation::Forget => return Err(Error::Invalid("Unexpected operation".into())),
+                    Operation::Forget => {
+                        return Err(Error::Invalid(l.text().worker_offline.into()));
+                    }
                 }
                 Ok(Output::Refresh)
             }),
@@ -255,39 +276,7 @@ impl App {
     }
     fn draw(&mut self, ctx: &egui::Context) {
         let l = self.lang();
-        let dark = self.settings.dark;
-        let mut v = if dark {
-            egui::Visuals::dark()
-        } else {
-            egui::Visuals::light()
-        };
-        v.panel_fill = if dark {
-            rgb(19, 24, 34)
-        } else {
-            rgb(244, 247, 251)
-        };
-        v.widgets.noninteractive.bg_fill = if dark {
-            rgb(29, 36, 49)
-        } else {
-            Color32::WHITE
-        };
-        v.widgets.noninteractive.fg_stroke.color = if dark {
-            rgb(218, 227, 239)
-        } else {
-            rgb(40, 52, 71)
-        };
-        v.selection.bg_fill = rgb(24, 113, 109);
-        v.selection.stroke.color = Color32::WHITE;
-        ctx.set_visuals(v);
-        ctx.style_mut(|s| {
-            s.spacing.item_spacing = Vec2::new(9., 9.);
-            s.spacing.button_padding = Vec2::new(12., 7.);
-            s.spacing.interact_size.y = 30.;
-            s.text_styles
-                .insert(egui::TextStyle::Body, egui::FontId::proportional(15.));
-            s.text_styles
-                .insert(egui::TextStyle::Button, egui::FontId::proportional(14.));
-        });
+        apply(ctx, &self.settings);
         if let Some(job) = &self.job
             && ctx.input(|i| i.viewport().close_requested())
         {
@@ -303,56 +292,25 @@ impl App {
             }
         }
         egui::SidePanel::left("nav")
-            .exact_width(212.)
+            .exact_width(184.)
             .resizable(false)
-            .frame(Frame::new().inner_margin(16).fill(rgb(14, 24, 39)))
+            .frame(
+                Frame::new()
+                    .inner_margin(12)
+                    .fill(ctx.style().visuals.faint_bg_color),
+            )
             .show(ctx, |ui| {
-                ui.add_space(12.);
-                ui.horizontal(|ui| {
-                    let (rect, _) = ui.allocate_exact_size(Vec2::splat(35.), egui::Sense::hover());
-                    ui.painter().rect_filled(rect, 9., MINT);
-                    for n in 0..3 {
-                        let p = rect.min + Vec2::new(8., 8. + n as f32 * 7.);
-                        ui.painter().rect_filled(
-                            egui::Rect::from_min_size(p, Vec2::new(19. - n as f32 * 3., 4.)),
-                            2.,
-                            rgb(14, 24, 39),
-                        );
-                    }
-                    ui.label(
-                        RichText::new("SkillDock")
-                            .size(23.)
-                            .strong()
-                            .color(Color32::WHITE),
-                    );
-                });
-                ui.add_space(35.);
-                ui.label(
-                    RichText::new(l.t("  SPAZIO DI LAVORO", "  WORKSPACE"))
-                        .size(11.)
-                        .color(rgb(153, 170, 195))
-                        .strong(),
-                );
+                ui.heading(l.text().skilldock);
+                ui.small(env!("CARGO_PKG_VERSION"));
+                ui.add_space(16.);
                 ui.add_enabled_ui(!blocked, |ui| {
                     for (k, page) in [Page::Library, Page::Add, Page::Updates, Page::Settings]
                         .into_iter()
                         .enumerate()
                     {
                         let active = page == self.page;
-                        let text = RichText::new(l.page(page)).strong().color(if active {
-                            MINT
-                        } else {
-                            rgb(194, 208, 228)
-                        });
-                        let b = egui::Button::new(text)
-                            .fill(if active {
-                                rgb(25, 57, 65)
-                            } else {
-                                Color32::TRANSPARENT
-                            })
-                            .corner_radius(8.);
                         let key = [Key::Num1, Key::Num2, Key::Num3, Key::Num4][k];
-                        if ui.add_sized([ui.available_width(), 42.], b).clicked()
+                        if nav(ui, l.page(page), active)
                             || (!blocked
                                 && ctx.input(|i| i.modifiers.command && i.key_pressed(key)))
                         {
@@ -361,57 +319,90 @@ impl App {
                         }
                     }
                 });
-                ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
-                    ui.label(
-                        RichText::new("SkillDock   /   v0.1.0")
-                            .color(rgb(150, 166, 191))
-                            .small(),
-                    );
-                    ui.label(
-                        RichText::new(
-                            l.t("Ctrl/Cmd + 1–4   ·   Pagine", "Ctrl/Cmd + 1–4   ·   Pages"),
-                        )
-                        .color(rgb(150, 166, 191))
-                        .small(),
-                    );
-                });
+                ui.add_space(16.);
+                ui.small(l.text().ctrl_cmd_1_4);
             });
         egui::CentralPanel::default()
             .frame(
                 Frame::new()
-                    .inner_margin(26)
+                    .inner_margin(16)
                     .fill(ctx.style().visuals.panel_fill),
             )
             .show(ctx, |ui| {
-                ui.label(RichText::new(l.page(self.page)).size(29.).strong());
+                let inspecting = self.review.clone().filter(|r| {
+                    self.page
+                        == if r.update.is_some() {
+                            Page::Updates
+                        } else {
+                            Page::Add
+                        }
+                });
+                ui.heading(if inspecting.is_some() {
+                    l.text().inspect_skill
+                } else {
+                    l.page(self.page)
+                });
+                if let Some(review) = &inspecting {
+                    let revision = review.preview.revision();
+                    ui.monospace(format!(
+                        "{}  {}",
+                        l.text().commit,
+                        revision.sha.as_deref().unwrap_or_default()
+                    ));
+                }
+                ui.separator();
                 if let Some(j) = &self.job {
                     ctx.request_repaint_after(std::time::Duration::from_millis(80));
                     let [n, t] = self.progress.each_ref().map(|v| v.load(Ordering::Relaxed));
-                    ui.horizontal(|ui| {
-                        ui.spinner();
+                    ui.horizontal_wrapped(|ui| {
                         if t > 0 {
                             ui.add(
-                                egui::ProgressBar::new(n as f32 / t as f32)
-                                    .desired_width(200.)
-                                    .show_percentage(),
+                                egui::ProgressBar::new(progress_fraction(
+                                    ui,
+                                    n,
+                                    t,
+                                    self.settings.reduce_motion,
+                                ))
+                                .desired_width(200.)
+                                .show_percentage(),
                             );
                         }
-                        ui.label(format!("{}  {n}", l.t("In corso", "Working")));
-                        if ui.button(l.t("Annulla", "Cancel")).clicked() {
+                        ui.label(format!("{}  {n}", l.text().working));
+                        if ui.button(l.text().cancel).clicked() {
                             j.cancel()
                         }
                     });
                 }
                 if !self.msg.is_empty() {
-                    ui.colored_label(if self.error { alert(ui) } else { accent(ui) }, &self.msg);
+                    if self.error {
+                        ui.label(format!("! {}", self.msg));
+                    } else {
+                        ui.label(&self.msg);
+                    }
                 }
-                ui.add_space(6.);
+                ui.add_space(4.);
                 ui.add_enabled_ui(!blocked, |ui| {
                     ScrollArea::vertical()
-                        .id_salt(self.page as u8)
+                        .id_salt((self.page as u8, inspecting.is_some()))
                         .auto_shrink([false, false])
                         .show(ui, |ui| {
-                            ui.set_width(ui.available_width() - 5.);
+                            ui.set_width(ui.available_width() - 8.);
+                            let state = (
+                                self.page as u8,
+                                inspecting.is_some(),
+                                self.manifest.records.len(),
+                                self.tab,
+                            );
+                            let id = egui::Id::new("transition");
+                            if ui.data_mut(|d| d.get_temp::<(u8, bool, usize, usize)>(id))
+                                != Some(state)
+                            {
+                                ui.data_mut(|d| {
+                                    d.insert_temp(id, state);
+                                    d.remove::<f64>(id.with("time"));
+                                });
+                            }
+                            transition(ui, id.with("time"), self.settings.reduce_motion);
                             match self.page {
                                 Page::Library => self.library(ui, false),
                                 Page::Updates => self.library(ui, true),
@@ -424,13 +415,13 @@ impl App {
         if let Some((message, op)) = self.pending.clone() {
             let response = egui::Modal::new("approve".into()).show(ctx, |ui| {
                 ui.set_width(450.);
-                ui.heading(l.t("Conferma operazione", "Confirm operation"));
+                ui.heading(l.text().confirm_operation);
                 ui.label(message);
-                ui.horizontal(|ui| {
-                    if ui.button(l.t("Annulla", "Cancel")).clicked() {
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button(l.text().cancel).clicked() {
                         self.pending = None
                     }
-                    if primary(ui, l.t("Conferma", "Confirm")) {
+                    if primary(ui, l.text().confirm) {
                         self.pending = None;
                         self.execute(op)
                     }
@@ -447,44 +438,4 @@ impl eframe::App for App {
         self.poll();
         self.draw(ctx)
     }
-}
-const fn rgb(r: u8, g: u8, b: u8) -> Color32 {
-    Color32::from_rgb(r, g, b)
-}
-const MINT: Color32 = rgb(100, 228, 198);
-fn accent(ui: &Ui) -> Color32 {
-    if ui.visuals().dark_mode {
-        MINT
-    } else {
-        rgb(0, 104, 89)
-    }
-}
-fn alert(ui: &Ui) -> Color32 {
-    if ui.visuals().dark_mode {
-        rgb(255, 186, 113)
-    } else {
-        rgb(159, 64, 15)
-    }
-}
-fn primary(ui: &mut Ui, label: &str) -> bool {
-    ui.add(
-        egui::Button::new(RichText::new(label).strong().color(rgb(10, 38, 42)))
-            .fill(MINT)
-            .corner_radius(7.),
-    )
-    .clicked()
-}
-fn card(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
-    Frame::new()
-        .fill(ui.visuals().widgets.noninteractive.bg_fill)
-        .stroke(Stroke::new(
-            1_f32,
-            ui.visuals().widgets.noninteractive.bg_stroke.color,
-        ))
-        .corner_radius(11.)
-        .inner_margin(16)
-        .show(ui, |ui| {
-            ui.set_min_width(ui.available_width());
-            body(ui);
-        });
 }

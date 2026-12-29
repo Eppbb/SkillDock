@@ -10,6 +10,12 @@ use std::{
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Settings {
     pub english: bool,
+    #[serde(default)]
+    pub migrated: bool,
+    #[serde(default)]
+    pub system: bool,
+    #[serde(default)]
+    pub reduce_motion: bool,
     pub dark: bool,
     pub use_token: bool,
     pub project: String,
@@ -20,7 +26,10 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            english: false,
+            english: true,
+            migrated: true,
+            system: true,
+            reduce_motion: false,
             dark: true,
             use_token: false,
             project: String::new(),
@@ -56,12 +65,16 @@ impl Settings {
                 )?
             };
             if targets.iter().any(|other: &Target| other.root == t.root) {
-                return Err(Error::Invalid("Duplicate destination".into()));
+                return Err(Error::Invalid(
+                    crate::locale::EN.select_an_agent_and_use_distinct.into(),
+                ));
             }
             targets.push(t);
         }
         if targets.is_empty() {
-            return Err(Error::Invalid("Select a destination".into()));
+            return Err(Error::Invalid(
+                crate::locale::EN.select_an_agent_and_use_distinct.into(),
+            ));
         }
         Ok(targets)
     }
@@ -118,6 +131,19 @@ pub struct State {
     pub runtime: tokio::runtime::Runtime,
 }
 impl State {
+    pub fn read_settings(&self) -> Result<Settings> {
+        if !self.config.try_exists()? {
+            return Ok(Settings::default());
+        }
+        let mut prefs: Settings = serde_json::from_slice(&std::fs::read(&self.config)?)?;
+        if !prefs.migrated {
+            prefs.english = true;
+            prefs.migrated = true;
+            self.settings(&prefs)?;
+        }
+        Ok(prefs)
+    }
+
     pub fn settings(&self, s: &Settings) -> Result<()> {
         let mut tmp = tempfile::NamedTempFile::new_in(self.config.parent().unwrap())?;
         tmp.write_all(&serde_json::to_vec(s)?)?;
@@ -139,7 +165,7 @@ impl State {
     }
 }
 fn key_error(_: keyring::Error) -> Error {
-    Error::Invalid("System keyring unavailable or token missing".into())
+    Error::Invalid(crate::locale::EN.key_help.into())
 }
 fn entry() -> Result<keyring::Entry> {
     keyring::Entry::new("io.skilldock.SkillDock", "github").map_err(key_error)
@@ -166,25 +192,19 @@ fn init() -> Result<(State, Output)> {
     let config = path.with_file_name("settings.json");
     let store = Store::open(path.clone())?;
     let home = directories::BaseDirs::new()
-        .ok_or_else(|| Error::Invalid("Home directory unavailable".into()))?
+        .ok_or_else(|| Error::Invalid(crate::locale::EN.home_help.into()))?
         .home_dir()
         .to_owned();
-    let settings = if config.try_exists()? {
-        serde_json::from_slice(&std::fs::read(&config)?)?
-    } else {
-        Settings::default()
-    };
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
-    Ok((
-        State {
-            store,
-            config,
-            runtime,
-        },
-        Output::Init(settings, home, path),
-    ))
+    let state = State {
+        store,
+        config,
+        runtime,
+    };
+    let settings = state.read_settings()?;
+    Ok((state, Output::Init(settings, home, path)))
 }
 impl Worker {
     pub fn start(ctx: eframe::egui::Context, first: Job) -> Self {
@@ -246,5 +266,29 @@ fn scope_and_overrides() -> Result<()> {
     assert_eq!(targets[0].root, project.join(".agents/skills"));
     assert_eq!(targets[1].root, project.join(".claude/skills"));
     assert!(prefs.targets(&home, false, [false, false, true]).is_err());
+    Ok(())
+}
+
+#[test]
+fn language_migrates_once() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let state = State {
+        store: Store::open(temp.path().join("manifest.json"))?,
+        config: temp.path().join("settings.json"),
+        runtime: tokio::runtime::Builder::new_current_thread().build()?,
+    };
+    let clean = state.read_settings()?;
+    assert!(clean.english && clean.system);
+    let mut old = serde_json::to_value(clean)?;
+    old.as_object_mut().unwrap().remove("migrated");
+    old["english"] = false.into();
+    old["custom"] = "test-path".into();
+    std::fs::write(&state.config, serde_json::to_vec(&old)?)?;
+    let mut migrated = state.read_settings()?;
+    assert!(migrated.english && migrated.migrated);
+    assert_eq!(migrated.custom, "test-path");
+    migrated.english = false;
+    state.settings(&migrated)?;
+    assert!(!state.read_settings()?.english);
     Ok(())
 }

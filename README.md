@@ -1,63 +1,73 @@
 # SkillDock
 
-App desktop in Rust per ispezionare, installare e aggiornare le skill di Codex e Claude Code da GitHub. Include un adattatore per cartelle personalizzate. L'interfaccia è disponibile in italiano e inglese, con tema chiaro e scuro.
+Inspect agent skills from GitHub before installing them for Codex, Claude Code or a custom directory. Review the resolved commit, read the files and compare revisions in a native Rust desktop app.
 
-## Installazione
+![File tree and source review with the full commit pinned above the reader](docs/inspection.png)
 
-Scegli un pacchetto da [Releases](https://github.com/Eppbb/SkillDock/releases) quando è disponibile una release. Verifica prima il file confrontandolo con la voce corrispondente in `SHA256SUMS`. Il checksum rileva file corrotti. Per verificare la provenienza controlla anche la firma, se disponibile.
+## Install
 
-| Sistema | Verifica e installazione |
+Choose an available package from [GitHub Releases](https://github.com/Eppbb/SkillDock/releases). Compare its digest with the corresponding entry in SHA256SUMS. Check the publisher signature when available. The screenshots show the current source checkout. Earlier releases use the previous interface.
+
+| Platform | Verification and installation |
 | --- | --- |
-| Windows x64 | In PowerShell, `Get-FileHash .\SkillDock-0.1.0-windows-x64.msi -Algorithm SHA256`. Apri il file MSI o usa `msiexec /i SkillDock-0.1.0-windows-x64.msi`. Avvia SkillDock dal menu Start. |
-| macOS Intel o Apple Silicon | Usa il DMG `x86_64` per Intel o `aarch64` per Apple Silicon. Verifica con `shasum -a 256 SkillDock-*.dmg`, apri l'immagine e trascina SkillDock in Applicazioni. |
-| Debian / Ubuntu x64 | `sha256sum SkillDock-*.deb` e poi `sudo apt install ./SkillDock-0.1.0-linux-x86_64.deb`. |
-| Fedora x64 | `sha256sum SkillDock-*.rpm` e poi `sudo dnf install ./SkillDock-0.1.0-linux-x86_64.rpm`. |
-| Altri desktop Linux x64 | `sha256sum SkillDock-*.AppImage`, `chmod +x SkillDock-*.AppImage`, quindi `./SkillDock-0.1.0-linux-x86_64.AppImage`. Se manca FUSE prova `--appimage-extract-and-run`. |
+| Windows x64 | Run `Get-FileHash .\SkillDock-0.1.0-windows-x64.msi -Algorithm SHA256` in PowerShell. Open the MSI, then launch SkillDock from Start. |
+| macOS | Run `shasum -a 256 SkillDock-*.dmg`. Open the x86_64 image for Intel or aarch64 image for Apple Silicon. Drag SkillDock into Applications. |
+| Debian or Ubuntu x64 | Run `sha256sum SkillDock-*.deb` and `sudo apt install ./SkillDock-0.1.0-linux-x86_64.deb`. |
+| Fedora x64 | Run `sha256sum SkillDock-*.rpm` and `sudo dnf install ./SkillDock-0.1.0-linux-x86_64.rpm`. |
+| Other Linux x64 desktops | Run `sha256sum SkillDock-*.AppImage`, then `chmod +x SkillDock-*.AppImage`. Launch the AppImage. Use `--appimage-extract-and-run` if FUSE is unavailable. |
 
-Sostituisci 0.1.0 con la versione scaricata. SkillDock funziona senza Git, Node e Python. Linux richiede un desktop X11 o Wayland, driver grafici OpenGL, librerie di sistema compatibili e certificati CA. Il portachiavi richiede Secret Service sbloccato su D-Bus. Le skill installate possono avere requisiti propri per l'uso da parte degli agenti.
+Substitute your downloaded version. SkillDock runs independently of Git, Python and Node. Linux needs X11 or Wayland, OpenGL drivers, compatible system libraries and CA certificates. Linux keyring access requires an unlocked Secret Service over D-Bus. Individual skills may have their own runtime requirements.
 
-### Prima installazione di una skill
+## Inspect and install a skill
 
-1. In **Aggiungi da GitHub** inserisci `anthropics/skills`, l'URL HTTPS del repository o ad esempio `https://github.com/anthropics/skills/tree/main/skills/pdf`. Il ref predefinito è HEAD. Per un branch con slash scrivi il nome completo nel campo branch, oppure usa owner/repo e i campi separati. Puoi usare tag e commit.
-2. Scegli **Cerca skill** e **Ispeziona**. Verifica nome, descrizione, commit e contenuto. Apri le cartelle, leggi il sorgente Markdown e controlla i file SCRIPT e BIN. Per i binari viene mostrato lo SHA-256. I testi lunghi sono divisi in blocchi.
-3. Leggi **Segnalazioni**. Le regole cercano comandi di rete, cancellazioni, riferimenti a credenziali, offuscamento, caratteri invisibili e istruzioni sospette. Mostrano file e riga. **L'analisi non garantisce la sicurezza.** Sono possibili falsi positivi e omissioni. Anche istruzioni in linguaggio naturale possono indurre un agente ad azioni indesiderate.
-4. Seleziona uno o più agenti, l'ambito utente o progetto e le cartelle. Conferma SHA e percorsi. Vengono copiati solo i byte già esaminati. Se necessario, riavvia l'agente per ricaricare le skill.
+1. Open **Add from GitHub**. Enter `anthropics/skills`, an HTTPS repository URL or a [GitHub directory URL](https://github.com/anthropics/skills/tree/main/skills/pdf). The default ref is HEAD. For branch names containing slashes, specify the complete branch and folder separately. Tags and commit IDs also work.
+2. Select **Discover skills** and **Inspect**. Check the commit, read SKILL.md and expand directories. Script and binary labels identify files worth checking. Binary previews show SHA-256. Long text is split into chunks.
+3. Review **Findings**. Static checks flag network commands, deletion, credential references, obfuscation, invisible characters and suspicious Markdown instructions. Each finding identifies a path and line. **Static analysis cannot guarantee safety.** False positives and missed detections are possible. Even natural language instructions can prompt unsafe actions.
+4. Select agents and scope. Check the paths and commit in the confirmation dialog. SkillDock installs the bytes you reviewed. Restart the agent if it needs to reload its skills.
 
-| Agente | Utente | Progetto |
+![GitHub source selection](docs/github.png)
+
+| Agent | User scope | Project scope |
 | --- | --- | --- |
-| Codex | `~/.agents/skills` | `<progetto>/.agents/skills` |
-| Claude Code | `~/.claude/skills` | `<progetto>/.claude/skills` |
-| Personalizzata | Radice assoluta scelta dall'utente | Radice assoluta scelta dall'utente |
+| Codex | `~/.agents/skills` | `<project>/.agents/skills` |
+| Claude Code | `~/.claude/skills` | `<project>/.claude/skills` |
+| Custom | Selected absolute directory | Selected absolute directory |
 
-In **Impostazioni** puoi sostituire i percorsi utente con percorsi assoluti. Lascia vuoti i campi per usare i predefiniti. Seleziona **Salva preferenze** per conservare le opzioni. Per cambiare pagina usa Ctrl+1–4 o Cmd+1–4. Tab e Maiusc+Tab spostano il focus, Invio o Spazio attivano i controlli, Esc annulla. L'annullamento è cooperativo. Una transazione locale già in fase di commit viene completata.
+## Preferences and library
 
-### Gestione e aggiornamenti
+English is the default on every OS. Existing settings migrate to English once. Choose Italian in **Settings** to switch languages. New profiles follow the system theme. Select Light or Dark for a manual override. Enable Reduce motion to skip transitions. Save preferences to persist theme and path changes. Leave user paths blank to use the defaults.
 
-- **Installate** consente ricerca, filtro per agente, tag separati da virgole, blocco dello SHA corrente, disattivazione, ripristino e disinstallazione. Copie con lo stesso nome o gli stessi hash sono segnalate come duplicati. Usa **Ricontrolla file** dopo modifiche esterne.
-- **Aggiornamenti** verifica ciascuna sorgente su richiesta. Controlla il diff e le segnalazioni e approva il nuovo SHA. I file aggiunti, rimossi e modificati sono marcati con `+`, `-` e `~`. Per binari e coppie oltre 512 KiB il confronto usa hash e dimensione. Un ref impostato direttamente su uno SHA rimane fisso. Per seguire gli aggiornamenti usa un branch e il controllo **Blocca SHA**.
-- Disattivare sposta i file fuori dalla directory delle skill. Una sola revisione precedente è disponibile offline tramite **Ripristina**. Un pin blocca anche il rollback. La disinstallazione con conferma rimuove entrambe le versioni. L'app rifiuta modifiche se gli hash locali divergono o il percorso è occupato. Metti al sicuro le tue modifiche e ripristina i file attesi prima di riprovare.
-- **Impostazioni → Importa skill locali** registra le sottocartelle immediate con SKILL.md valido e nome corrispondente. Non attribuisce una provenienza GitHub a file locali. Le skill importate diventano gestibili, inclusa la disinstallazione dei loro file.
-- Il percorso del manifest JSON è visibile in **Impostazioni**. Contiene origine, ref, SHA, hash SHA-256, stato, percorsi e tag. **Esporta** richiede un file nuovo. I percorsi possono contenere dati personali. **Importa** legge un piano, ignora i percorsi della macchina precedente, scarica lo SHA registrato, verifica gli hash e richiede una nuova ispezione e conferma per ogni skill. I file locali e le copie di rollback non sono incorporati.
-- Nessun token è necessario per i repository pubblici entro la quota anonima. Se serve, usa un token GitHub con permessi di sola lettura dei contenuti dei repository necessari. L'app usa Windows Credential Manager, macOS Keychain o Linux Secret Service tramite keyring. Nessun fallback su file. In caso di errore del portachiavi disattiva l'opzione per continuare in modalità anonima.
-- Sono necessari HTTPS verso `api.github.com` e `codeload.github.com`. Le richieste hanno timeout. Per 403/429 controlla permessi o quota e attendi il reset indicato in tempo Unix. Per 404/410 verifica repository, ref e accesso. Senza rete puoi gestire le copie presenti sul disco.
+Use Ctrl+1 through Ctrl+4 or Cmd+1 through Cmd+4 to switch views. Tab and Shift+Tab move focus. Enter or Space activates controls. Escape requests cancellation. A local commit already in progress runs to completion.
 
-## Sicurezza e limiti operativi
+- **Installed** filters by agent and searches names, repositories and tags. Select a skill to edit comma-separated tags, pin its commit, disable it, roll back or uninstall. Duplicate names or file hashes trigger a warning. Rescan files after external edits.
+- **Updates** checks the tracked ref on request. Examine the diff and findings before approving a new SHA. Changes include additions, deletions and edits. Binary files and pairs above 512 KiB use hashes and sizes. Track a branch for ongoing updates. A commit ref stays fixed. Pinning also blocks rollback.
+- Disabling moves files outside the skills directory. One previous version remains available for offline rollback. Confirmed removal deletes both versions. If hashes differ, preserve your edits and restore the expected files before retrying.
+- **Import local skills** registers immediate subdirectories with valid matching SKILL.md metadata. Local imports have no inferred GitHub source. Uninstalling an imported skill removes its files.
+- **Configuration** shows the JSON manifest path. It records source, ref, SHA, file hashes, state, paths and tags. Export to a new file. Paths may contain personal data. Import discards foreign paths, downloads each recorded SHA, checks hashes and asks you to review each destination and confirm. Back up local files and rollback copies separately.
 
-L'app non esegue file del repository, non interpreta HTML e non carica immagini remote. Risolve il ref prima di scaricare il tar.gz in un file temporaneo. Segue solo un redirect HTTPS verso codeload.github.com senza inoltrare il token. Verifica il prefisso del commit nella radice dell'archivio e il commento Git PAX se presente. La provenienza si basa su GitHub e TLS. Non verifica firme dei commit.
+![Preferences in light mode](docs/settings.png)
 
-Limiti per repository: 32 MiB compressi, 64 MiB di file, 80 MiB incluso overhead tar, 8 MiB per file, 10.000 voci e 40 componenti per percorso. Anche selezionando una sottocartella viene scaricato l'archivio del repository. Sono rifiutati link, file speciali, traversal, nomi Windows riservati, collisioni di percorso e percorsi non UTF-8. Il nome della skill usa lettere ASCII minuscole, cifre e trattini, massimo 64 byte. Una descrizione oltre 1.024 caratteri è segnalata.
+## Network and storage
 
-Lo staging e la copia precedente risiedono nella directory `.skilldock` sorella della radice delle skill. Nei progetti escludila dal controllo versione. Usa percorsi su filesystem locali fidati, sullo stesso volume, senza link e senza scrittori concorrenti. Ogni destinazione è indipendente. Se la seconda fallisce, la prima può essere già installata.
+Public repositories work within the anonymous GitHub quota. For private access, use a read-only token scoped to the required repositories. SkillDock stores it only in Windows Credential Manager, macOS Keychain or Secret Service. Disable token use to continue anonymously if the keyring is unavailable.
 
-La prima installazione pubblica la directory completa con rename. Per sostituire una versione, Linux e macOS usano lo scambio atomico di directory sui filesystem compatibili. Su Windows si usano rinomine successive con tentativo di ripristino in caso di errore, con un breve intervallo in cui il percorso può mancare. Il manifest viene sostituito separatamente. In caso di arresto improvviso o errore di recupero controlla manifest, directory della skill e `.skilldock` prima di intervenire. Il lock impedisce due istanze sullo stesso manifest. Non protegge da processi locali ostili che cambiano i percorsi durante l'operazione.
+Allow HTTPS to api.github.com and codeload.github.com. Requests time out. On 403 or 429 check permissions and the Unix quota reset time. On 404 or 410 verify the repository, ref and access. Local management works offline.
 
-## Compilare e testare
+SkillDock treats downloaded files as data and Markdown as plain source. It resolves the ref before writing a temporary tar.gz, follows a single HTTPS redirect to codeload.github.com without the API token and checks the archive root commit prefix and Git PAX comment when present. Source trust relies on GitHub and TLS. Commit signatures are outside this check.
 
-Apri un terminale nella radice del sorgente. Installa Rust stabile tramite [rustup](https://rustup.rs/).
+Limits apply to the entire repository even for folder selection. They are 32 MiB compressed, 64 MiB of file content, 80 MiB with tar overhead, 8 MiB per file, 10,000 entries and 40 path components. Links, special files, traversal, reserved Windows names, path collisions and invalid UTF-8 paths are rejected. Skill names allow lowercase ASCII letters, digits and hyphens up to 64 bytes. Descriptions over 1,024 characters trigger a finding.
 
-- Linux Debian/Ubuntu: `sudo apt install build-essential pkg-config libx11-6 libxkbcommon0 libgl1 libwayland-client0 ca-certificates`. D-Bus per keyring viene compilato dalla dipendenza vendored.
-- Windows x64: Visual Studio Build Tools con **Desktop development with C++** e Windows SDK. Usa il toolchain Rust MSVC.
-- macOS: `xcode-select --install`. Usa il toolchain nativo della macchina.
+Staging and rollback use a sibling directory named .skilldock. Exclude it from project version control. Use trusted local paths on one volume without concurrent writers. Each destination commits separately. A failure at a later destination can leave earlier installations in place.
+
+Initial installation publishes a complete directory by rename. Linux and macOS use atomic exchange on compatible filesystems. Windows uses sequential renames with recovery on failure, so the path can briefly disappear. The manifest commits separately. After an abrupt interruption, inspect the manifest, skill and staging directory before recovery. The manifest lock excludes other instances using that manifest. External processes can still change paths during operations.
+
+## Build and test
+
+Install [stable Rust](https://rustup.rs/) and open the repository root.
+
+- Debian or Ubuntu requires `sudo apt install build-essential pkg-config libx11-6 libxkbcommon0 libgl1 libwayland-client0 ca-certificates`. The keyring backend builds vendored D-Bus.
+- Windows x64 requires Visual Studio Build Tools with Desktop development with C++, Windows SDK and the MSVC Rust toolchain.
+- macOS requires `xcode-select --install` and the native Rust toolchain.
 
 ```sh
 rustup default stable
@@ -70,16 +80,16 @@ cargo test --locked
 cargo build --locked --release
 ```
 
-L'eseguibile è `target/release/skilldock` o `skilldock.exe`. I test usano HTTP locale e directory temporanee. Per una verifica facoltativa di sola lettura sulla rete reale esegui `cargo run --locked --example inspect -- anthropics/skills`.
+The executable is target/release/skilldock or skilldock.exe. Tests use local HTTP and temporary directories. Run `cargo run --locked --example inspect -- anthropics/skills` for an optional read-only GitHub check. The embedded JetBrains Mono NL fonts use the [SIL Open Font License](skilldock-gui/fonts/OFL.txt).
 
-## Distribuzione
+## Distribution
 
-Il workflow in `.github/workflows/ci.yml` controlla formattazione, Clippy, test e build sui tre sistemi, genera sei pacchetti e pubblica gli artefatti CI con `SHA256SUMS`. Un push di un tag `vX.Y.Z` corrispondente alla versione di skilldock-gui crea una GitHub Release dopo il successo di tutti i job. Limita la creazione dei tag di rilascio ai manutentori fidati.
+CI runs formatting, Clippy, tests and builds on all three platforms. A pushed vX.Y.Z tag matching the GUI version publishes six installers and SHA256SUMS after successful jobs. The manual Windows workflow publishes a separate MSI release. Restrict release tags to trusted maintainers.
 
-- Linux x64: dopo la build release esegui `packaging/linux.sh 0.1.0` con Bash, curl, tar e sha256sum. Lo script verifica nFPM, appimagetool e runtime prima di usarli. Se una release upstream continuous cambia, verifica la nuova versione alla fonte e aggiorna i digest nello script dopo revisione. Rigenera i checksum con `(cd target/dist && sha256sum SkillDock-* > SHA256SUMS)`.
-- Windows: con SDK .NET e WiX 4 (`dotnet tool install --global wix --version 4.0.6`), esegui `./packaging/windows.ps1 -Version 0.1.0` da PowerShell.
-- macOS: `rustup target add aarch64-apple-darwin x86_64-apple-darwin`, quindi `cargo build --release --locked --target aarch64-apple-darwin --target x86_64-apple-darwin`. Esegui `packaging/macos.sh 0.1.0 aarch64` e `packaging/macos.sh 0.1.0 x86_64`.
+- On Linux x64 run `packaging/linux.sh 0.1.0` after the release build. Bash, curl, tar and sha256sum are required. The script checks nFPM, appimagetool and runtime digests. Review changed upstream continuous releases before refreshing checksums. Run `sha256sum SkillDock-* > SHA256SUMS` in target/dist.
+- On Windows install the .NET SDK and WiX with `dotnet tool install --global wix --version 4.0.6`. Run `./packaging/windows.ps1 -Version 0.1.0` in PowerShell.
+- On macOS run `rustup target add aarch64-apple-darwin x86_64-apple-darwin` and `cargo build --release --locked --target aarch64-apple-darwin --target x86_64-apple-darwin`. Run `packaging/macos.sh 0.1.0 aarch64` and `packaging/macos.sh 0.1.0 x86_64`.
 
-I pacchetti finiscono in `target/dist`. Il workflow passa i secrets solo ai passaggi di packaging sui tag. Per Authenticode configura `WINDOWS_PFX_BASE64` e `WINDOWS_PFX_PASSWORD`. Per Developer ID Application configura `APPLE_P12_BASE64` e `APPLE_P12_PASSWORD`. Per notarizzazione e stapling aggiungi `APPLE_ID`, `APPLE_APP_PASSWORD` e `APPLE_TEAM_ID`. Non inserire certificati o password nei file del progetto.
+Packages appear in target/dist. Set WINDOWS_PFX_BASE64 and WINDOWS_PFX_PASSWORD for Authenticode. Use APPLE_P12_BASE64 and APPLE_P12_PASSWORD for Developer ID Application. Add APPLE_ID, APPLE_APP_PASSWORD and APPLE_TEAM_ID for notarization and stapling. Store these values in GitHub Actions secrets.
 
-In assenza dei certificati, Windows può mostrare SmartScreen o un editore sconosciuto. La firma ad hoc su macOS non identifica lo sviluppatore e Gatekeeper può impedire l'apertura. I pacchetti Linux locali non hanno la firma di un repository di distribuzione. Se non puoi verificare l'origine, compila da sorgenti verificati o attendi una build firmata.
+Unsigned Windows builds may trigger SmartScreen or an unknown publisher warning. Ad hoc macOS signatures lack developer identity and Gatekeeper may block launch. Local Linux packages lack distribution repository signatures. Verify the source or use a trusted signed build.

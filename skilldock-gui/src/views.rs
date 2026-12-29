@@ -10,23 +10,20 @@ fn field(ui: &mut Ui, title: &str, text: &mut String, hint: &str) {
 }
 fn risk(l: Lang, r: Risk) -> &'static str {
     match r {
-        Risk::DescriptionLength => l.t(
-            "Descrizione oltre 1024 caratteri",
-            "Description over 1024 characters",
-        ),
-        Risk::Credentials => l.t("Credenziali", "Credentials"),
-        Risk::Deletion => l.t("Cancellazione", "Deletion"),
-        Risk::Network => l.t("Rete", "Network"),
-        Risk::Obfuscated => l.t("Possibile offuscamento", "Possible obfuscation"),
-        Risk::Invisible => l.t("Unicode invisibile", "Invisible Unicode"),
-        Risk::Instructions => l.t("Istruzioni sospette", "Suspicious instructions"),
+        Risk::DescriptionLength => l.text().description_over_1024_characters,
+        Risk::Credentials => l.text().credentials,
+        Risk::Deletion => l.text().deletion,
+        Risk::Network => l.text().network,
+        Risk::Obfuscated => l.text().possible_obfuscation,
+        Risk::Invisible => l.text().invisible_unicode,
+        Risk::Instructions => l.text().suspicious_instructions,
     }
 }
 impl App {
     pub(super) fn library(&mut self, ui: &mut Ui, updates: bool) {
         let l = self.lang();
         if updates && let Some(r) = self.review.clone().filter(|r| r.update.is_some()) {
-            if ui.button(l.t("< Elenco", "< Back to list")).clicked() {
+            if ui.button(l.text().back_to_list).clicked() {
                 self.review = None;
                 return;
             }
@@ -35,66 +32,40 @@ impl App {
         }
         let manifest = self.manifest.clone();
         let records = &manifest.records;
-        if !updates {
-            ui.horizontal(|ui| {
-                let active = records.iter().filter(|r| r.enabled).count();
-                ui.label(format!(
-                    "{} {active}   /   {} {}",
-                    l.t("Attive", "Active"),
-                    l.t("Totale", "Total"),
-                    records.len()
-                ));
-                if ui.button(l.t("Ricontrolla file", "Rescan files")).clicked() {
-                    self.run(|_, _| Ok(Output::Refresh))
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if primary(ui, l.t("+ Aggiungi da GitHub", "+ Add from GitHub")) {
-                        self.page = Page::Add;
-                    }
-                });
-            });
-        } else {
-            ui.label(l.t("Controlla la sorgente di ogni skill. Puoi esaminare le differenze prima di approvare.","Check each skill’s source. Review the differences before approving."));
-        }
         if records.is_empty() {
             ui.add_space(16.);
-            card(ui, |ui| {
-                ui.vertical_centered(|ui| {
-                    ui.add_space(40.);
-                    ui.colored_label(accent(ui), RichText::new("SKILL.md").monospace().size(21.));
-                    ui.heading(l.t("La libreria è vuota", "Your library is empty"));
-                    ui.label(l.t(
-                        "Esamina una skill su GitHub o importa una cartella esistente.",
-                        "Inspect a GitHub skill or import an existing directory.",
-                    ));
-                    ui.add_space(12.);
-                    if primary(ui, l.t("Esplora GitHub", "Explore GitHub")) {
-                        self.page = Page::Add
-                    }
-                    if ui
-                        .button(l.t("Importa dal disco", "Import from disk"))
-                        .clicked()
-                    {
-                        self.page = Page::Settings
-                    }
-                    ui.add_space(40.);
-                });
+            ui.heading(if updates {
+                l.text().no_skills_to_update
+            } else {
+                l.text().no_installed_skills
+            });
+            ui.label(l.text().review_the_files_before_installing_a);
+            ui.horizontal_wrapped(|ui| {
+                if primary(ui, l.text().add_from_github) {
+                    self.page = Page::Add
+                }
+                if ui.button(l.text().import_from_disk).clicked() {
+                    self.page = Page::Settings
+                }
             });
             return;
+        }
+        if !updates && ui.button(l.text().rescan_files).clicked() {
+            self.run(|_, _| Ok(Output::Refresh))
         }
         ui.horizontal_wrapped(|ui| {
             ui.add(
                 TextEdit::singleline(&mut self.input.search)
-                    .hint_text(l.t("Cerca nome, repo o tag", "Search name, repo or tag"))
+                    .hint_text(l.text().search_name_repo_or_tag)
                     .desired_width(225.),
             );
-            ui.selectable_value(&mut self.input.agent, None, l.t("Tutte", "All"));
+            ui.selectable_value(&mut self.input.agent, None, l.text().all);
             for a in [Agent::Codex, Agent::Claude, Agent::Custom] {
                 ui.selectable_value(&mut self.input.agent, Some(a), l.agent(a));
             }
         });
         let query = self.input.search.to_lowercase();
-        let mut matches = 0;
+        let mut matches = vec![];
         for (i, r) in records.iter().enumerate() {
             let repo = r.current.source.as_ref().map_or("", |s| &s.repo);
             if self.input.agent.is_some_and(|a| a != r.target.agent)
@@ -104,26 +75,53 @@ impl App {
             {
                 continue;
             }
-            matches += 1;
-            ui.push_id(i, |ui| {
-                card(ui, |ui| {
+            matches.push(i);
+        }
+        if matches.is_empty() {
+            ui.label(l.text().no_matches_change_the_filters);
+            return;
+        }
+        if !matches.contains(&self.selected) {
+            self.selected = matches[0];
+        }
+        ui.separator();
+        ui.horizontal_top(|ui| {
+            ui.allocate_ui_with_layout(
+                egui::vec2(192., 0.),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| {
+                    for &idx in &matches {
+                        let record = &records[idx];
+                        if nav(ui, &record.name, self.selected == idx) {
+                            self.selected = idx
+                        }
+                        ui.small(l.agent(record.target.agent));
+                    }
+                },
+            );
+            ui.separator();
+            ui.vertical(|ui| {
+                let i = self.selected;
+                let r = &records[i];
+                let repo = r.current.source.as_ref().map_or("", |s| &s.repo);
+                ui.push_id(i, |ui| {
                     ui.horizontal_wrapped(|ui| {
                         ui.heading(&r.name);
-                        ui.colored_label(accent(ui), l.agent(r.target.agent));
+                        ui.colored_label(ui.visuals().text_color(), l.agent(r.target.agent));
                         ui.label(if r.enabled {
-                            l.t("Attiva", "Active")
+                            l.text().active
                         } else {
-                            l.t("Disattivata", "Disabled")
+                            l.text().disabled
                         });
                         if r.pinned {
-                            ui.label(l.t("Bloccata", "Pinned"));
+                            ui.label(l.text().pinned);
                         }
                         if records.iter().enumerate().any(|(n, other)| {
                             n != i
                                 && (r.name == other.name
                                     || r.current.hashes == other.current.hashes)
                         }) {
-                            ui.colored_label(alert(ui), l.t("Duplicato", "Duplicate"));
+                            ui.colored_label(ui.visuals().text_color(), l.text().duplicate);
                         }
                     });
                     ui.small(r.path().display().to_string());
@@ -135,18 +133,15 @@ impl App {
                     }
                     if self.dirty[i] {
                         ui.colored_label(
-                            alert(ui),
-                            l.t(
-                                "File modificati o non leggibili. Modifiche bloccate.",
-                                "Changed or unreadable files. Changes blocked.",
-                            ),
+                            ui.visuals().text_color(),
+                            l.text().changed_or_unreadable_files_changes_blocked,
                         );
                     }
                     if updates {
                         if let Some(src) = r.current.source.clone() {
                             if !r.pinned
                                 && !self.dirty[i]
-                                && primary(ui, l.t("Controlla aggiornamenti", "Check for updates"))
+                                && primary(ui, l.text().check_for_updates)
                             {
                                 let auth = self.settings.use_token;
                                 self.run(move |s, j| {
@@ -154,7 +149,7 @@ impl App {
                                     let record = &s.store.manifest().records[i];
                                     if record.current.sha.as_deref() == Some(repo.sha()) {
                                         return Ok(Output::Done(
-                                            l.t("Già aggiornata", "Already up to date").into(),
+                                            l.text().already_up_to_date.into(),
                                         ));
                                     }
                                     let p = repo.inspect(&src.folder, j)?;
@@ -163,26 +158,21 @@ impl App {
                                 });
                             }
                         } else {
-                            ui.label(l.t(
-                                "Importazione locale senza sorgente GitHub",
-                                "Local import without a GitHub source",
-                            ));
+                            ui.label(l.text().local_import_without_a_github_source);
                         }
                     } else {
                         ui.horizontal_wrapped(|ui| {
-                            ui.label("Tag");
+                            ui.label(l.text().tags);
                             ui.add(
                                 TextEdit::singleline(&mut self.input.tags[i])
                                     .desired_width(210.)
-                                    .hint_text("design, dev"),
+                                    .hint_text(l.text().tag_hint),
                             );
                             let mut pinned = r.pinned;
                             if r.current.sha.is_some() {
-                                ui.checkbox(&mut pinned, l.t("Blocca SHA", "Pin SHA"));
+                                ui.checkbox(&mut pinned, l.text().pin_sha);
                             }
-                            if pinned != r.pinned
-                                || ui.button(l.t("Salva tag", "Save tags")).clicked()
-                            {
+                            if pinned != r.pinned || ui.button(l.text().save_tags).clicked() {
                                 let tags = self.input.tags[i]
                                     .split(',')
                                     .map(str::trim)
@@ -199,9 +189,9 @@ impl App {
                             ui.horizontal_wrapped(|ui| {
                                 if ui
                                     .button(if r.enabled {
-                                        l.t("Disattiva", "Disable")
+                                        l.text().disable
                                     } else {
-                                        l.t("Attiva", "Enable")
+                                        l.text().enable
                                     })
                                     .clicked()
                                 {
@@ -212,26 +202,23 @@ impl App {
                                 }
                                 if !r.pinned
                                     && let Some(prev) = &r.previous
-                                    && ui.button(l.t("Ripristina", "Roll back")).clicked()
+                                    && ui.button(l.text().roll_back).clicked()
                                 {
                                     self.pending = Some((
                                         format!(
                                             "{} {}\n{}",
-                                            l.t("Ripristina", "Roll back"),
+                                            l.text().roll_back,
                                             r.name,
                                             prev.sha.as_deref().unwrap_or("")
                                         ),
                                         Operation::Rollback(i),
                                     ));
                                 }
-                                if ui.button(l.t("Disinstalla", "Uninstall")).clicked() {
+                                if ui.button(l.text().uninstall).clicked() {
                                     self.pending = Some((
                                         format!(
                                             "{}\n{}",
-                                            l.t(
-                                                "Eliminare la skill e la copia precedente?",
-                                                "Delete the skill and previous copy?"
-                                            ),
+                                            l.text().delete_the_skill_and_previous_copy,
                                             r.path().display()
                                         ),
                                         Operation::Remove(i),
@@ -240,12 +227,9 @@ impl App {
                             })
                         });
                     }
-                })
+                });
             });
-        }
-        if matches == 0 {
-            ui.label(l.t("Nessuna corrispondenza", "No matches"));
-        }
+        });
     }
     fn targets(&mut self, ui: &mut Ui) -> Result<Vec<Target>> {
         let l = self.lang();
@@ -257,24 +241,24 @@ impl App {
                 ui.checkbox(&mut self.input.selected[i], l.agent(a));
             }
         });
-        ui.horizontal(|ui| {
-            ui.selectable_value(&mut self.input.project, false, l.t("Utente", "User"));
-            ui.selectable_value(&mut self.input.project, true, l.t("Progetto", "Project"));
+        ui.horizontal_wrapped(|ui| {
+            ui.selectable_value(&mut self.input.project, false, l.text().user);
+            ui.selectable_value(&mut self.input.project, true, l.text().project);
         });
         if self.input.project {
             field(
                 ui,
-                l.t("Cartella progetto", "Project directory"),
+                l.text().project_directory,
                 &mut self.settings.project,
-                "/…",
+                l.text().path_hint,
             );
         }
         if self.input.selected[2] {
             field(
                 ui,
-                l.t("Radice personalizzata", "Custom root"),
+                l.text().custom_root,
                 &mut self.settings.custom,
-                "/…",
+                l.text().path_hint,
             );
         }
         let result = self
@@ -286,11 +270,8 @@ impl App {
             }
         } else {
             ui.colored_label(
-                alert(ui),
-                l.t(
-                    "Seleziona un agente e usa percorsi assoluti distinti.",
-                    "Select an agent and use distinct absolute paths.",
-                ),
+                ui.visuals().text_color(),
+                l.text().select_an_agent_and_use_distinct,
             );
         }
         result
@@ -298,41 +279,35 @@ impl App {
     pub(super) fn add(&mut self, ui: &mut Ui) {
         let l = self.lang();
         if let Some(r) = self.review.clone().filter(|r| r.update.is_none()) {
-            if ui
-                .button(l.t("< Torna alle sorgenti", "< Back to sources"))
-                .clicked()
-            {
+            if ui.button(l.text().back_to_sources).clicked() {
                 self.review = None;
                 return;
             }
             self.preview(ui, &r);
             return;
         }
-        card(ui, |ui| {
+        section(ui, |ui| {
             field(
                 ui,
-                l.t(
-                    "Repository o URL di una cartella GitHub",
-                    "Repository or GitHub directory URL",
-                ),
+                l.text().repository_or_github_directory_url,
                 &mut self.input.repo,
-                "anthropics/skills",
+                l.text().repository_hint,
             );
             ui.columns(2, |c| {
                 field(
                     &mut c[0],
-                    l.t("Branch, tag o commit", "Branch, tag or commit"),
+                    l.text().branch_tag_or_commit,
                     &mut self.input.reference,
-                    "HEAD",
+                    l.text().ref_hint,
                 );
                 field(
                     &mut c[1],
-                    l.t("Sottocartella facoltativa", "Optional subdirectory"),
+                    l.text().optional_subdirectory,
                     &mut self.input.folder,
-                    "skills/pdf",
+                    l.text().folder_hint,
                 );
             });
-            if primary(ui, l.t("Cerca skill", "Discover skills")) {
+            if primary(ui, l.text().discover_skills) {
                 self.repo = None;
                 self.recipe = None;
                 match Source::parse(&self.input.repo, &self.input.reference, &self.input.folder) {
@@ -340,16 +315,16 @@ impl App {
                         let auth = self.settings.use_token;
                         self.run(move |s, j| Ok(Output::Repo(Arc::new(s.fetch(&src, auth, j)?))))
                     }
-                    Err(e) => self.fail(e),
+                    Err(e) => self.report_error(e),
                 }
             }
         });
         if let Some(repo) = self.repo.clone() {
-            ui.label(format!("{} SKILL.md", repo.folders().len()));
+            ui.label(format!("{}   {}", l.text().files, repo.folders().len()));
             ui.monospace(repo.sha());
             for folder in repo.folders() {
-                ui.horizontal(|ui| {
-                    if ui.button(l.t("Ispeziona", "Inspect")).clicked() {
+                ui.horizontal_top(|ui| {
+                    if ui.button(l.text().inspect).clicked() {
                         let path = folder.clone();
                         let repo = repo.clone();
                         self.run(move |_, j| {
@@ -360,7 +335,7 @@ impl App {
                             ))))
                         });
                     }
-                    ui.label(format!("{folder}/SKILL.md"));
+                    ui.label(format!("{folder}/{}", locale::SKILL_FILE));
                 });
             }
         }
@@ -370,100 +345,139 @@ impl App {
         let p = &r.preview;
         let src = p.revision().source.as_ref().unwrap();
         let sha = p.revision().sha.as_ref().unwrap();
-        card(ui, |ui| {
+        section(ui, |ui| {
             ui.heading(&p.metadata().name);
-            ui.label(&p.metadata().description);
+            ui.collapsing(l.text().description, |ui| {
+                ui.label(&p.metadata().description);
+            });
             ui.label(format!(
-                "{} / {}   ·   {} B",
+                "{} / {}       {} B",
                 src.repo,
                 src.folder,
                 r.kinds.iter().map(|(_, _, n)| n).sum::<usize>()
             ));
-            ui.monospace(sha);
-            ui.colored_label(alert(ui),l.t("L’analisi statica non garantisce la sicurezza. Leggi i file prima di approvare.","Static analysis cannot guarantee safety. Read the files before approving."));
+
+            ui.colored_label(
+                ui.visuals().text_color(),
+                l.text().static_analysis_cannot_guarantee_safety_read,
+            );
         });
         ui.horizontal_wrapped(|ui| {
-            ui.selectable_value(&mut self.tab, 0, format!("File ({})", r.kinds.len()));
+            ui.selectable_value(
+                &mut self.tab,
+                0,
+                format!("{} ({})", l.text().files, r.kinds.len()),
+            );
             ui.selectable_value(
                 &mut self.tab,
                 1,
-                format!(
-                    "{} ({})",
-                    l.t("Segnalazioni", "Findings"),
-                    p.findings().len()
-                ),
+                format!("{} ({})", l.text().findings, p.findings().len()),
             );
             if r.update.is_some() {
-                ui.selectable_value(&mut self.tab, 2, format!("Diff ({})", r.changes.len()));
+                ui.selectable_value(
+                    &mut self.tab,
+                    2,
+                    format!("{} ({})", l.text().diff, r.changes.len()),
+                );
             }
         });
-        card(ui, |ui| match self.tab {
+        section(ui, |ui| match self.tab {
             0 => {
-                ScrollArea::vertical()
-                    .id_salt("files")
-                    .max_height(155.)
-                    .show(ui, |ui| {
-                        file_tree(ui, &r.tree, &mut self.file);
-                    });
-                ui.separator();
-                ui.label(&self.file);
-                let bytes = &p.files()[&self.file];
-                ScrollArea::both()
-                    .id_salt(("content", &self.file))
-                    .max_height(300.)
-                    .show(ui, |ui| {
+                ui.horizontal_top(|ui| {
+                    let height = (ui.ctx().screen_rect().height() * 0.43).max(220.);
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(192., height),
+                        egui::Layout::top_down(egui::Align::Min),
+                        |ui| {
+                            ScrollArea::vertical()
+                                .id_salt("files")
+                                .max_height(height)
+                                .show(ui, |ui| file_tree(ui, &r.tree, &mut self.file, l));
+                        },
+                    );
+                    ui.separator();
+                    ui.vertical(|ui| {
+                        ui.small(&self.file);
+                        let bytes = &p.files()[&self.file];
                         if r.kinds
                             .iter()
                             .any(|(path, k, _)| path == &self.file && *k == Kind::Binary)
                         {
-                            ui.monospace(format!("SHA-256 {}", p.revision().hashes[&self.file]));
-                        } else {
-                            let text = std::str::from_utf8(bytes).unwrap();
-                            let count = text.len().div_ceil(16384);
-                            let mut page = ui
-                                .data(|d| d.get_temp::<usize>(ui.id().with(&self.file)))
-                                .unwrap_or(0)
-                                .min(count.saturating_sub(1));
-                            if let Some(line) = self.jump_line.take() {
-                                let offset = text
-                                    .split_inclusive('\n')
-                                    .take(line.saturating_sub(1))
-                                    .map(str::len)
-                                    .sum::<usize>();
-                                page = (offset / 16384).min(count.saturating_sub(1));
-                            }
-                            if count > 1 {
-                                ui.add(
-                                    egui::Slider::new(&mut page, 0..=count - 1)
-                                        .text(l.t("Blocco", "Chunk")),
-                                );
-                                ui.data_mut(|d| d.insert_temp(ui.id().with(&self.file), page));
-                            }
-                            let start = text.floor_char_boundary(page * 16384);
-                            let end =
-                                text.floor_char_boundary(((page + 1) * 16384).min(text.len()));
-                            let first = text.as_bytes()[..start]
-                                .iter()
-                                .filter(|&&b| b == b'\n')
-                                .count()
-                                + 1;
-                            let numbered = text[start..end]
-                                .lines()
-                                .enumerate()
-                                .map(|(i, line)| format!("{:4}  {line}", first + i))
-                                .collect::<Vec<_>>()
-                                .join("\n");
-                            ui.add(
-                                egui::Label::new(RichText::new(numbered).monospace())
-                                    .wrap()
-                                    .selectable(true),
-                            );
+                            ui.monospace(format!(
+                                "{} {}",
+                                locale::DIGEST,
+                                p.revision().hashes[&self.file]
+                            ));
+                            return;
                         }
+                        let text = std::str::from_utf8(bytes).unwrap();
+                        let jump = self.jump_line.take();
+                        let mut page = ui
+                            .data(|d| d.get_temp::<usize>(ui.id().with(&self.file)))
+                            .unwrap_or_default();
+                        let count = text.len().div_ceil(16384);
+                        if let Some(line) = jump {
+                            page = text
+                                .split_inclusive('\n')
+                                .take(line - 1)
+                                .map(str::len)
+                                .sum::<usize>()
+                                / 16384;
+                        }
+                        page = page.min(count.saturating_sub(1));
+                        if count > 1 {
+                            ui.add(
+                                egui::Slider::new(&mut page, 0..=count - 1).text(l.text().chunk),
+                            );
+                            ui.data_mut(|d| d.insert_temp(ui.id().with(&self.file), page));
+                        }
+                        let start = text.floor_char_boundary(page * 16384);
+                        let end = text.floor_char_boundary(((page + 1) * 16384).min(text.len()));
+                        let first = text[..start].bytes().filter(|b| *b == 10).count() + 1;
+                        ScrollArea::vertical()
+                            .id_salt((&self.file, page))
+                            .max_height(height - 36.)
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| {
+                                ui.spacing_mut().item_spacing.y = 0.;
+                                let mut findings = p
+                                    .findings()
+                                    .iter()
+                                    .filter(|f| f.file == self.file && f.line >= first)
+                                    .peekable();
+                                for (offset, line) in text[start..end].lines().enumerate() {
+                                    let number = first + offset;
+                                    while let Some(f) = findings.next_if(|f| f.line == number) {
+                                        let response = ui.label(
+                                            RichText::new(format!(
+                                                "! {number}  {}",
+                                                risk(l, f.risk)
+                                            ))
+                                            .background_color(ui.visuals().text_color())
+                                            .color(ui.visuals().panel_fill),
+                                        );
+                                        if jump == Some(number) {
+                                            response.scroll_to_me(Some(egui::Align::Center));
+                                        }
+                                    }
+                                    ui.horizontal_top(|ui| {
+                                        ui.small(format!("{number:4}"));
+                                        ui.add(
+                                            egui::Label::new(
+                                                RichText::new(source_line(ui, line)).monospace(),
+                                            )
+                                            .wrap()
+                                            .selectable(true),
+                                        );
+                                    });
+                                }
+                            });
                     });
+                });
             }
             1 => {
                 if p.findings().is_empty() {
-                    ui.label(l.t("Nessun indicatore rilevato", "No indicators found"));
+                    ui.label(l.text().no_indicators_found);
                 }
                 ScrollArea::vertical().max_height(330.).show(ui, |ui| {
                     for f in p.findings() {
@@ -480,36 +494,44 @@ impl App {
             }
             _ => {
                 if r.changes.is_empty() {
-                    ui.label(l.t("Nuovo commit, file identici", "New commit, identical files"));
+                    ui.label(l.text().new_commit_identical_files);
                 }
                 for c in &r.changes {
                     ui.collapsing(format!("{}  {}", c.mode, c.file), |ui| {
                         ScrollArea::both().max_height(300.).show(ui, |ui| {
-                            ui.monospace(&c.text);
+                            for line in c.text.lines() {
+                                let mut text = RichText::new(line.replacen(
+                                    '-',
+                                    "−",
+                                    usize::from(line.starts_with('-')),
+                                ))
+                                .monospace();
+                                if line.starts_with(['+', '-']) {
+                                    text = text.background_color(ui.visuals().faint_bg_color);
+                                }
+                                ui.label(text);
+                            }
                         });
                     });
                 }
             }
         });
         if let Some(i) = r.update {
-            if primary(ui, l.t("Approva aggiornamento", "Approve update")) {
+            if primary(ui, l.text().approve_update) {
                 self.pending = Some((
                     format!(
                         "{}\n{}\n{sha}",
-                        l.t(
-                            "Aggiornare al commit esaminato?",
-                            "Update to the reviewed commit?"
-                        ),
+                        l.text().update_to_the_reviewed_commit,
                         self.manifest.records[i].path().display()
                     ),
                     Operation::Update(i),
                 ));
             }
         } else {
-            card(ui, |ui| {
-                ui.heading(l.t("Destinazioni", "Destinations"));
+            section(ui, |ui| {
+                ui.heading(l.text().destinations);
                 if let Ok(targets) = self.targets(ui)
-                    && primary(ui, l.t("Installa…", "Install…"))
+                    && primary(ui, l.text().install_skill)
                 {
                     let paths = targets
                         .iter()
@@ -517,13 +539,7 @@ impl App {
                         .collect::<Vec<_>>()
                         .join("\n");
                     self.pending = Some((
-                        format!(
-                            "{}\n{sha}\n{paths}",
-                            l.t(
-                                "Installare il commit esaminato?",
-                                "Install the reviewed commit?"
-                            )
-                        ),
+                        format!("{}\n{sha}\n{paths}", l.text().install_the_reviewed_commit),
                         Operation::Install(targets),
                     ));
                 }
@@ -534,49 +550,68 @@ impl App {
 impl App {
     pub(super) fn settings_view(&mut self, ui: &mut Ui) {
         let l = self.lang();
-        card(ui, |ui| {
+        section(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.selectable_value(&mut self.settings.english, false, "Italiano");
-                ui.selectable_value(&mut self.settings.english, true, "English");
+                let old_language = self.settings.english;
+                ui.selectable_value(&mut self.settings.english, false, l.text().italian);
+                ui.selectable_value(&mut self.settings.english, true, l.text().english);
+                if old_language != self.settings.english {
+                    let english = self.settings.english;
+                    self.run(move |s, _| {
+                        let mut prefs = s.read_settings()?;
+                        prefs.english = english;
+                        s.settings(&prefs)?;
+                        Ok(Output::Done(String::new()))
+                    });
+                }
                 ui.separator();
-                ui.selectable_value(&mut self.settings.dark, true, l.t("Scuro", "Dark"));
-                ui.selectable_value(&mut self.settings.dark, false, l.t("Chiaro", "Light"));
+                if ui
+                    .selectable_label(self.settings.system, l.text().system)
+                    .clicked()
+                {
+                    self.settings.system = true;
+                }
+                if ui
+                    .selectable_label(!self.settings.system && self.settings.dark, l.text().dark)
+                    .clicked()
+                {
+                    self.settings.system = false;
+                    self.settings.dark = true;
+                }
+                if ui
+                    .selectable_label(!self.settings.system && !self.settings.dark, l.text().light)
+                    .clicked()
+                {
+                    self.settings.system = false;
+                    self.settings.dark = false;
+                }
+                ui.checkbox(&mut self.settings.reduce_motion, l.text().reduce_motion);
             });
-            ui.small(l.t(
-                "Tab / Maiusc+Tab per spostarti, Invio o Spazio per selezionare. Esc annulla.",
-                "Tab / Shift+Tab to move, Enter or Space to select. Escape cancels.",
-            ));
+            ui.small(l.text().tab_shift_tab_to_move_enter);
             field(
                 ui,
-                l.t("Percorso utente Codex", "Codex user path"),
+                l.text().codex_user_path,
                 &mut self.settings.codex,
-                "~/.agents/skills",
+                l.text().codex_hint,
             );
             field(
                 ui,
-                l.t("Percorso utente Claude Code", "Claude Code user path"),
+                l.text().claude_code_user_path,
                 &mut self.settings.claude,
-                "~/.claude/skills",
+                l.text().claude_hint,
             );
-            ui.small(l.t(
-                "Lascia vuoto per i percorsi predefiniti. Usa percorsi assoluti.",
-                "Leave blank for default paths. Use absolute paths.",
-            ));
+            ui.small(l.text().leave_blank_for_default_paths_use);
             ui.checkbox(
                 &mut self.settings.use_token,
-                l.t(
-                    "Usa token GitHub dal portachiavi",
-                    "Use GitHub token from keyring",
-                ),
+                l.text().use_github_token_from_keyring,
             );
             ui.horizontal_wrapped(|ui| {
                 ui.add(
                     TextEdit::singleline(&mut self.input.token)
                         .password(true)
-                        .hint_text("GitHub token"),
+                        .hint_text(l.text().github_token),
                 );
-                if !self.input.token.trim().is_empty()
-                    && ui.button(l.t("Salva token", "Store token")).clicked()
+                if !self.input.token.trim().is_empty() && ui.button(l.text().store_token).clicked()
                 {
                     let t = std::mem::take(&mut self.input.token);
                     self.settings.use_token = true;
@@ -584,39 +619,26 @@ impl App {
                     self.run(move |s, _| {
                         token(Some(t))?;
                         s.settings(&cfg)?;
-                        Ok(Output::Done(l.t("Token salvato", "Token saved").into()))
+                        Ok(Output::Done(l.text().token_saved.into()))
                     });
                 }
-                if ui.button(l.t("Elimina token", "Delete token")).clicked() {
-                    self.pending = Some((
-                        l.t(
-                            "Eliminare il token dal portachiavi?",
-                            "Delete token from keyring?",
-                        )
-                        .into(),
-                        Operation::Forget,
-                    ));
+                if ui.button(l.text().delete_token).clicked() {
+                    self.pending =
+                        Some((l.text().delete_token_from_keyring.into(), Operation::Forget));
                 }
             });
-            if primary(ui, l.t("Salva preferenze", "Save preferences")) {
+            if primary(ui, l.text().save_preferences) {
                 let cfg = self.settings.clone();
                 self.run(move |s, _| {
                     s.settings(&cfg)?;
-                    Ok(Output::Done(
-                        l.t("Preferenze salvate", "Preferences saved").into(),
-                    ))
+                    Ok(Output::Done(l.text().preferences_saved.into()))
                 });
             }
         });
-        card(ui, |ui| {
-            ui.heading(l.t("Importa skill locali", "Import local skills"));
+        section(ui, |ui| {
+            ui.heading(l.text().import_local_skills);
             if let Ok(targets) = self.targets(ui)
-                && ui
-                    .button(l.t(
-                        "Registra cartelle esistenti",
-                        "Register existing directories",
-                    ))
-                    .clicked()
+                && ui.button(l.text().register_existing_directories).clicked()
             {
                 self.run(move |s, j| {
                     for target in targets {
@@ -626,33 +648,32 @@ impl App {
                 });
             }
         });
-        card(ui, |ui| {
-            ui.heading(l.t("Configurazione", "Configuration"));
-            ui.small(format!("Manifest   {}", self.manifest_path.display()));
-            field(
-                ui,
-                l.t("File JSON", "JSON file"),
-                &mut self.input.config,
-                "",
-            );
-            ui.horizontal(|ui| {
-                if ui.button(l.t("Esporta", "Export")).clicked() {
+        section(ui, |ui| {
+            ui.heading(l.text().configuration);
+            ui.small(format!(
+                "{}   {}",
+                l.text().manifest,
+                self.manifest_path.display()
+            ));
+            field(ui, l.text().json_file, &mut self.input.config, "");
+            ui.horizontal_wrapped(|ui| {
+                if ui.button(l.text().export).clicked() {
                     let path = PathBuf::from(&self.input.config);
                     self.run(move |s, _| {
                         let mut file = std::fs::File::create_new(path)?;
                         serde_json::to_writer_pretty(&mut file, s.store.manifest())?;
-                        Ok(Output::Done(l.t("Esportata", "Exported").into()))
+                        Ok(Output::Done(l.text().exported.into()))
                     });
                 }
-                if ui.button(l.t("Importa", "Import")).clicked() {
+                if ui.button(l.text().import_label).clicked() {
                     let path = PathBuf::from(&self.input.config);
                     self.run(move |_, _| Ok(Output::Imported(Manifest::import_plan(&path)?)));
                 }
             });
-            ui.small(l.t("Esporta in un nuovo file. All’importazione scegli nuovamente la destinazione e conferma ogni skill.","Export to a new file. When importing, select the destination again and confirm each skill."));
+            ui.small(l.text().export_to_a_new_file_when);
             for r in self.recipes.clone() {
                 ui.label(format!(
-                    "{}   ·   {}   ·   {}",
+                    "{}       {}       {}",
                     r.name,
                     l.agent(r.target.agent),
                     r.tags.join(", ")
@@ -660,10 +681,7 @@ impl App {
                 if let (Some(mut src), Some(sha)) =
                     (r.current.source.clone(), r.current.sha.clone())
                 {
-                    if ui
-                        .button(format!("{}  {sha}", l.t("Ispeziona", "Inspect")))
-                        .clicked()
-                    {
+                    if ui.button(format!("{}  {sha}", l.text().inspect)).clicked() {
                         self.input.selected = [
                             r.target.agent == Agent::Codex,
                             r.target.agent == Agent::Claude,
@@ -682,33 +700,47 @@ impl App {
                         });
                     }
                 } else {
-                    ui.small(l.t(
-                        "Senza sorgente. Importa dal disco.",
-                        "No source. Import from disk.",
-                    ));
+                    ui.small(l.text().no_source_import_from_disk);
                 }
             }
         });
     }
 }
 
-fn file_tree(ui: &mut Ui, tree: &Tree, selected: &mut String) {
+fn file_tree(ui: &mut Ui, tree: &Tree, selected: &mut String, l: Lang) {
     for (name, sub) in &tree.dirs {
-        ui.collapsing(format!("{name}/"), |ui| file_tree(ui, sub, selected));
+        ui.collapsing(format!("{name}/"), |ui| file_tree(ui, sub, selected, l));
     }
     for (path, k, size) in &tree.files {
         let name = path.rsplit('/').next().unwrap();
         let label = match k {
-            Kind::Script => "SCRIPT  ",
-            Kind::Binary => "BIN  ",
+            Kind::Script => l.text().script,
+            Kind::Binary => l.text().binary,
             Kind::Text => "",
         };
         let mut text = RichText::new(format!("{label}{name}   {size} B")).monospace();
         if *k != Kind::Text {
-            text = text.color(alert(ui)).strong();
+            text = text.color(ui.visuals().text_color()).strong();
         }
         if ui.selectable_label(path == selected, text).clicked() {
             selected.clone_from(path)
         }
     }
+}
+
+fn source_line(ui: &Ui, line: &str) -> String {
+    let font = egui::TextStyle::Monospace.resolve(ui.style());
+    ui.fonts(|fonts| {
+        let mut visible = String::with_capacity(line.len());
+        for c in line.chars() {
+            if invisible(c)
+                || (c != '\t' && (c.is_control() || (!c.is_ascii() && !fonts.has_glyph(&font, c))))
+            {
+                visible.extend(c.escape_unicode());
+            } else {
+                visible.push(c);
+            }
+        }
+        visible
+    })
 }

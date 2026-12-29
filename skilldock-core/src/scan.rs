@@ -58,7 +58,7 @@ pub fn kind(path: &str, data: &[u8]) -> Kind {
         Kind::Text
     }
 }
-fn invisible(c: char) -> bool {
+pub fn invisible(c: char) -> bool {
     matches!(c as u32,0xad|0x34f|0x61c|0x115f|0x1160|0x180b..=0x180f|0x200b..=0x200f|0x202a..=0x202e|0x2060..=0x206f|0x2800|0x3164|0xfe00..=0xfe0f|0xfeff|0xe0000..=0xe01ef)
 }
 fn scan(file: &str, data: &[u8], out: &mut Vec<Finding>) -> Result<()> {
@@ -218,6 +218,7 @@ impl Preview {
             }
             hashes.insert(path.clone(), hash(data));
         }
+        findings.sort_by_key(|finding| finding.line);
         Ok(Self {
             metadata,
             files,
