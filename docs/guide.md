@@ -6,7 +6,7 @@ Inspect agent skills from GitHub before installing them for Codex, Claude Code o
 
 ## Install
 
-Choose an available package from [GitHub Releases](https://github.com/Eppbb/SkillDock/releases). Compare its digest with the corresponding entry in SHA256SUMS. Check the publisher signature when available.
+Choose an available package from [GitHub Releases](https://github.com/Eppbb/SkillDock/releases). Compare its digest with the corresponding entry in SHA256SUMS. Check the publisher signature when available. The v0.2.0 release currently includes Windows x64 and Linux x64 installers; the macOS row below applies when a DMG is available or built locally.
 
 | Platform | Verification and installation |
 | --- | --- |
